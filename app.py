@@ -419,6 +419,13 @@ def main():
             send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
             return
 
+        # 续期按钮和到期日期在仪表盘，不在账单页；登录成功后先跳到仪表盘再找
+        print("🌐 跳转到仪表盘 /dash 找续期按钮...")
+        sb.open(f"{BASE_URL}/dash")
+        sb.wait_for_ready_state_complete()
+        sb.sleep(3)
+        print(f"📝 当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
+
         # 提取当前到期日期
         sb.sleep(3)
         try:
