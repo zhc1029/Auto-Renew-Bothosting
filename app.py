@@ -452,50 +452,57 @@ def main():
             send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
             return
 
-        # 续期按钮和到期日期在仪表盘，不在账单页；登录成功后先跳到仪表盘再找
-        print("🌐 跳转到仪表盘 /dash 找续期按钮...")
-        sb.open(f"{BASE_URL}/dash")
-        sb.wait_for_ready_state_complete()
-        sb.sleep(3)
-        print(f"📝 当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
-
-        # 提取当前到期日期
-        sb.sleep(3)
-        try:
-            page_source = sb.get_page_text() + "\n" + sb.get_page_source()
-        except Exception:
-            page_source = sb.get_page_source()
-        current_expiry = get_expiry_from_dom(sb) or extract_expiry_date(page_source)
-        if current_expiry:
-            print(f"📅 当前到期日期: {current_expiry}")
-        else:
-            print("⚠️ 未能提取当前到期日期")
-
-        # 寻找外部续期按钮
+        # 续期按钮可能在账单页 /dash/billings，也可能在仪表盘 /dash；两个页面都找一遍
+        # （已证实：/dash 上只有 7 个按钮，没有续期按钮，所以先找 /dash/billings）
         outer_renew_selector = None
         countdown_text = None
+        current_expiry = None
         possible_selectors = [
             'type:button("Renew free plan")',
             'button:contains("Renew free plan")',
             '[class*="btn btn-primary btn-sm"]',
         ]
 
-        for selector in possible_selectors:
-            try:
-                if sb.is_element_visible(selector):
-                    button_text = sb.get_text(selector)
-                    # "Renew in HH:MM:SS" / "Renewal cooldown HH:MM:SS" 都表示冷却中, 时间为距可续期的剩余时长
-                    match = re.search(r"(?:Renew in|Renewal cooldown)\s+(\d{1,2}:\d{2}:\d{2})", button_text, re.I)
-                    if match:
-                        countdown_text = match.group(1)
-                        print(f"⏳ 续期冷却中, 未到续期时间: '{button_text}'")
-                        break
-                    elif "Renew" in button_text:
-                        outer_renew_selector = selector
-                        print(f"✅ 续期按钮可用: '{button_text}'")
-                        break
-            except Exception as e:
-                pass
+        def search_renew_button():
+            nonlocal outer_renew_selector, countdown_text
+            for selector in possible_selectors:
+                try:
+                    if sb.is_element_visible(selector):
+                        button_text = sb.get_text(selector)
+                        # "Renew in HH:MM:SS" / "Renewal cooldown HH:MM:SS" 都表示冷却中, 时间为距可续期的剩余时长
+                        match = re.search(r"(?:Renew in|Renewal cooldown)\s+(\d{1,2}:\d{2}:\d{2})", button_text, re.I)
+                        if match:
+                            countdown_text = match.group(1)
+                            print(f"⏳ 续期冷却中, 未到续期时间: '{button_text}'")
+                            return True
+                        elif "Renew" in button_text:
+                            outer_renew_selector = selector
+                            print(f"✅ 续期按钮可用: '{button_text}'")
+                            return True
+                except Exception as e:
+                    pass
+            return False
+
+        for page in ["/dash/billings", "/dash"]:
+            print(f"🌐 在 {page} 找续期按钮...")
+            sb.open(f"{BASE_URL}{page}")
+            sb.wait_for_ready_state_complete()
+            sb.sleep(3)
+            print(f"📝 当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
+            # 提取当前到期日期（任一页面找到即可）
+            if not current_expiry:
+                try:
+                    page_source = sb.get_page_text() + "\n" + sb.get_page_source()
+                except Exception:
+                    page_source = sb.get_page_source()
+                current_expiry = get_expiry_from_dom(sb) or extract_expiry_date(page_source)
+                if current_expiry:
+                    print(f"📅 当前到期日期: {current_expiry}")
+            if search_renew_button():
+                break
+
+        if not current_expiry:
+            print("⚠️ 未能提取当前到期日期")
 
         # 点击外部续期按钮等待弹窗
         if outer_renew_selector:
