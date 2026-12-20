@@ -292,7 +292,7 @@ def get_current_ip(proxy_server: str = "") -> str:
                 return ip
         except Exception:
             continue
-    raise RuntimeError("全部查 IP 服务都失败")
+    return "未知(查IP服务被墙)"
 
 # 时间格式化
 def format_countdown(countdown_str: str) -> str:
@@ -396,9 +396,15 @@ def main():
                         try:
                             print(f"🔍 诊断：当前URL: {sb.get_current_url()}")
                             print(f"🔍 诊断：页面标题: {sb.get_title()}")
-                            txt = sb.get_page_text() or ""
-                            print("🔍 诊断：页面文本前 800 字：")
-                            print(txt[:800])
+                            try:
+                                src = sb.get_page_source() or ""
+                            except Exception:
+                                src = ""
+                            print("🔍 诊断：页面源码前 1500 字：")
+                            print(src[:1500])
+                            body_txt = js(sb, "return (document.body && document.body.innerText) ? document.body.innerText.slice(0, 800) : '';", "")
+                            print("🔍 诊断：页面正文前 800 字：")
+                            print(body_txt or "")
                         except Exception as e2:
                             print(f"🔍 诊断失败: {e2}")
                         raise
