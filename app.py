@@ -283,7 +283,7 @@ def get_current_ip(proxy_server: str = "") -> str:
     proxies = None
     if proxy_server:
         proxies = {"http": proxy_server, "https": proxy_server}
-    response = requests.get("https://api.ip.sb/ip", proxies=proxies, timeout=15)
+    response = requests.get("https://ifconfig.me/ip", proxies=proxies, timeout=15)
     response.raise_for_status()
     return response.text.strip()
 
@@ -374,7 +374,18 @@ def main():
                 print(f"🌐 访问 {BASE_URL}/login")
                 sb.open(f"{BASE_URL}/login")
                 sb.wait_for_ready_state_complete()
-                sb.sleep(3)
+                # 刚打开登录页时 Cloudflare 可能先出验证，表单还没渲染；等按钮出现（代理下加载慢），最多 30 秒
+                try:
+                    sb.wait_for_element('button[type="submit"]', timeout=30)
+                except Exception:
+                    # 按钮一直没出现，可能是验证在拦，先处理一次验证再等
+                    print("⚠️ 30 秒内未出现 Continue 按钮，检查是否有 Turnstile...")
+                    if wait_turnstile_present(sb, timeout=10):
+                        print("🛡️ 检测到 Turnstile，先处理...")
+                        handle_turnstile(sb)
+                        sb.wait_for_element('button[type="submit"]', timeout=30)
+                    else:
+                        raise
                 sb.click('button[type="submit"]') # 点击 Continue with email 按钮
                 sb.sleep(12)  # 等待页面加载
                 print(f"📧 填写邮箱...")
@@ -418,6 +429,13 @@ def main():
         if not login_ok:
             send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
             return
+
+        # 续期按钮和到期日期在仪表盘，不在账单页；登录成功后先跳到仪表盘再找
+        print("🌐 跳转到仪表盘 /dash 找续期按钮...")
+        sb.open(f"{BASE_URL}/dash")
+        sb.wait_for_ready_state_complete()
+        sb.sleep(3)
+        print(f"📝 当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
 
         # 提取当前到期日期
         sb.sleep(3)
