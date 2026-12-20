@@ -600,6 +600,18 @@ def main():
                     )
                 )
             else:
+                # 没找到按钮/倒计时，打印页面上所有按钮，看看续期按钮到底长什么样
+                print("🔍 诊断：页面上所有按钮：")
+                try:
+                    for b in sb.find_elements("button"):
+                        try:
+                            t = (b.text or "").strip()
+                            c = b.get_attribute("class") or ""
+                            print(f"   [按钮] 可见={b.is_displayed()} text={t!r} class={c!r}")
+                        except Exception:
+                            pass
+                except Exception as e:
+                    print(f"🔍 诊断列按钮失败: {e}")
                 print("ℹ️ 未找到续期按钮或倒计时，状态未知")
                 send_telegram_message(
                     format_notification(
