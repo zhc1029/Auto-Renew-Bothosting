@@ -278,14 +278,21 @@ def handle_turnstile(sb) -> bool:
     print("🛡️ 处理 Turnstile 验证...")
     return solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8)
     
-# 获取当前出口ip
+# 获取当前出口ip（依次尝试多个查 IP 服务，家宽直连下部分服务会被墙）
 def get_current_ip(proxy_server: str = "") -> str:
     proxies = None
     if proxy_server:
         proxies = {"http": proxy_server, "https": proxy_server}
-    response = requests.get("https://ifconfig.me/ip", proxies=proxies, timeout=15)
-    response.raise_for_status()
-    return response.text.strip()
+    for url in ("https://ifconfig.me/ip", "https://api.ip.sb/ip", "https://icanhazip.com"):
+        try:
+            response = requests.get(url, proxies=proxies, timeout=15)
+            response.raise_for_status()
+            ip = response.text.strip()
+            if ip:
+                return ip
+        except Exception:
+            continue
+    raise RuntimeError("全部查 IP 服务都失败")
 
 # 时间格式化
 def format_countdown(countdown_str: str) -> str:
@@ -385,6 +392,15 @@ def main():
                         handle_turnstile(sb)
                         sb.wait_for_element('button[type="submit"]', timeout=30)
                     else:
+                        # 既没按钮也没 Turnstile，打印当前页面现场，看看实际打开的是什么页
+                        try:
+                            print(f"🔍 诊断：当前URL: {sb.get_current_url()}")
+                            print(f"🔍 诊断：页面标题: {sb.get_title()}")
+                            txt = sb.get_page_text() or ""
+                            print("🔍 诊断：页面文本前 800 字：")
+                            print(txt[:800])
+                        except Exception as e2:
+                            print(f"🔍 诊断失败: {e2}")
                         raise
                 sb.click('button[type="submit"]') # 点击 Continue with email 按钮
                 sb.sleep(12)  # 等待页面加载
